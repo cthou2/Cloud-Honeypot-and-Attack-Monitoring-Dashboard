@@ -1,3 +1,4 @@
+import ipaddress
 import re
 import csv
 import hashlib
@@ -148,6 +149,17 @@ def create_event_hash(event):
 
 # Normalize Cowrie event
 
+def safe_ip(value):
+    """Return a valid IP address, or None (Cowrie sometimes logs hostnames like google.com)."""
+    value = clean_value(value)
+    if value is None:
+        return None
+    try:
+        return str(ipaddress.ip_address(str(value)))
+    except ValueError:
+        return None
+
+
 def normalize_event(event):
     """
     Convert Cowrie events into one consistent structure
@@ -174,7 +186,7 @@ def normalize_event(event):
             ),
 
         "source_ip":
-            clean_value(
+            safe_ip(
                 event.get("src_ip")
             ),
 
@@ -184,7 +196,7 @@ def normalize_event(event):
             ),
 
         "destination_ip":
-            clean_value(
+            safe_ip(
                 event.get("dst_ip")
             ),
 
