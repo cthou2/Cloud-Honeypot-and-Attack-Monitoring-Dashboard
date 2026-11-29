@@ -94,6 +94,18 @@ def events(
         default=0,
         ge=0,
     ),
+    search: str | None = Query(
+        default=None,
+        max_length=100,
+    ),
+    event_type: str | None = Query(
+        default=None,
+        max_length=100,
+    ),
+    risk: str | None = Query(
+        default=None,
+        pattern="^(high|medium|low)$",
+    ),
 ):
     """
     Return security events.
@@ -107,6 +119,9 @@ def events(
         records = get_all_events(
             limit=limit,
             offset=offset,
+            search=search,
+            event_type=event_type,
+            risk=risk,
         )
 
         return {

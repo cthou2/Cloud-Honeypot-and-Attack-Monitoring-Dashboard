@@ -115,8 +115,41 @@ async function loadEvents() {
   const data = await getJSON("/api/events?limit=" + EVENTS_TO_LOAD);
   allEvents = data.events;
   fillTypeFilter();
-  applyFilters(false);
   drawTimeline();
+  await loadTable(false);
+}
+
+let tableRequest = 0;
+let filterTimer = null;
+
+function filterQuery() {
+  const params = new URLSearchParams();
+  const search = $("searchBox").value.trim().replace(/\/32$/, "");
+  if (search) params.set("search", search);
+  if ($("typeFilter").value) params.set("event_type", $("typeFilter").value);
+  if ($("riskFilter").value) params.set("risk", $("riskFilter").value);
+  return params.toString();
+}
+
+// With no filters the table shows the newest events; with filters it asks the
+// API to search the whole database (newest 500 matches).
+async function loadTable(resetPage) {
+  const query = filterQuery();
+  const request = ++tableRequest;
+  let rows = allEvents;
+  if (query) {
+    try {
+      const data = await getJSON("/api/events?limit=" + EVENTS_TO_LOAD + "&" + query);
+      rows = data.events;
+    } catch (error) {
+      console.error(error);
+      rows = [];
+    }
+  }
+  if (request !== tableRequest) return;
+  filteredEvents = rows;
+  if (resetPage) currentPage = 0;
+  renderTable();
 }
 
 function drawBarChart(chart, canvasId, labels, values, color) {
@@ -220,24 +253,8 @@ function applySearch(text) {
 }
 
 function applyFilters(resetPage) {
-  const search = $("searchBox").value.trim().toLowerCase();
-  const type = $("typeFilter").value;
-  const risk = $("riskFilter").value;
-
-  filteredEvents = allEvents.filter(event => {
-    if (type && event.event_type !== type) return false;
-    if (risk && getRisk(event) !== risk) return false;
-    if (search) {
-      const text = [event.source_ip, event.username, event.command, event.event_type]
-        .join(" ")
-        .toLowerCase();
-      if (!text.includes(search)) return false;
-    }
-    return true;
-  });
-
-  if (resetPage) currentPage = 0;
-  renderTable();
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => loadTable(resetPage), 300);
 }
 
 function renderTable() {
@@ -282,7 +299,7 @@ function renderTable() {
 
   $("pageInfo").textContent =
     "Page " + (currentPage + 1) + " of " + totalPages +
-    " · " + filteredEvents.length + " events";
+    " · " + filteredEvents.length + (filteredEvents.length >= EVENTS_TO_LOAD ? "+" : "") + " events";
   $("prevPage").disabled = currentPage === 0;
   $("nextPage").disabled = currentPage >= totalPages - 1;
 }

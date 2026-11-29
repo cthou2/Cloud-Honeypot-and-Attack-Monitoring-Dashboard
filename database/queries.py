@@ -3,7 +3,54 @@ from psycopg.rows import dict_row
 from database.database import get_connection
 
 
-def get_all_events(limit=100, offset=0):
+HIGH_RISK_SQL = (
+    "(event_type LIKE %s "
+    "OR coalesce(command, '') ~* %s)"
+)
+HIGH_RISK_PARAMS = ["%file_download%", r"\m(wget|curl|tftp)\M|chmod \+x"]
+MEDIUM_TYPES = ("cowrie.login.success", "cowrie.command.input")
+
+
+def build_event_filters(search=None, event_type=None, risk=None):
+    """
+    Build a WHERE clause for the events table.
+    Every value is passed as a query parameter (never pasted into SQL).
+    """
+
+    clauses = []
+    params = []
+
+    if search:
+        text = search.strip()
+        if text.endswith("/32"):
+            text = text[:-3]
+        escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = "%" + escaped + "%"
+        clauses.append(
+            "(host(source_ip) ILIKE %s OR username ILIKE %s "
+            "OR command ILIKE %s OR event_type ILIKE %s)"
+        )
+        params += [pattern] * 4
+
+    if event_type:
+        clauses.append("event_type = %s")
+        params.append(event_type)
+
+    if risk == "high":
+        clauses.append(HIGH_RISK_SQL)
+        params += HIGH_RISK_PARAMS
+    elif risk == "medium":
+        clauses.append("(NOT " + HIGH_RISK_SQL + " AND event_type IN (%s, %s))")
+        params += HIGH_RISK_PARAMS + list(MEDIUM_TYPES)
+    elif risk == "low":
+        clauses.append("(NOT " + HIGH_RISK_SQL + " AND event_type NOT IN (%s, %s))")
+        params += HIGH_RISK_PARAMS + list(MEDIUM_TYPES)
+
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    return where, params
+
+
+def get_all_events(limit=100, offset=0, search=None, event_type=None, risk=None):
     """
     Return security events from PostgreSQL.
 
@@ -28,10 +75,14 @@ def get_all_events(limit=100, offset=0):
         message,
         created_at
     FROM security_events
+    {where}
     ORDER BY timestamp DESC NULLS LAST
     LIMIT %s
     OFFSET %s;
     """
+
+    where, params = build_event_filters(search, event_type, risk)
+    sql = sql.replace("{where}", where)
 
     with get_connection() as connection:
 
@@ -41,7 +92,7 @@ def get_all_events(limit=100, offset=0):
 
             cursor.execute(
                 sql,
-                (limit, offset)
+                params + [limit, offset]
             )
 
             return cursor.fetchall()
