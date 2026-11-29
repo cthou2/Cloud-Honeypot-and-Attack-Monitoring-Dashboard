@@ -34,10 +34,11 @@ function formatTime(value) {
 
 function getRisk(event) {
   const type = event.event_type || "";
-  if (type === "cowrie.command.input" || type.includes("file_download")) {
+  const command = (event.command || "").toLowerCase();
+  if (type.includes("file_download") || /\b(wget|curl|tftp|chmod \+x)\b/.test(command)) {
     return "high";
   }
-  if (type === "cowrie.login.success") {
+  if (type === "cowrie.login.success" || type === "cowrie.command.input") {
     return "medium";
   }
   return "low";

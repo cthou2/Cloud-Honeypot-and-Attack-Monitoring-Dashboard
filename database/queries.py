@@ -18,9 +18,9 @@ def get_all_events(limit=100, offset=0):
         timestamp,
         event_type,
         session_id,
-        source_ip::text AS source_ip,
+        host(source_ip) AS source_ip,
         source_port,
-        destination_ip::text AS destination_ip,
+        host(destination_ip) AS destination_ip,
         destination_port,
         protocol,
         username,
@@ -57,7 +57,7 @@ def get_recent_events(limit=20):
         id,
         timestamp,
         event_type,
-        source_ip::text AS source_ip,
+        host(source_ip) AS source_ip,
         source_port,
         destination_port,
         username,
@@ -132,7 +132,7 @@ def get_top_sources(limit=10):
 
     sql = """
     SELECT
-        source_ip::text AS source_ip,
+        host(source_ip) AS source_ip,
         COUNT(*) AS event_count
     FROM security_events
     WHERE source_ip IS NOT NULL
